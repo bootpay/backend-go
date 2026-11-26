@@ -1,3 +1,10 @@
+### 2.12.0
+
+- 동작 변경: 청구서 발송 타입 상수를 서버 값에 맞췄다 — 알림톡 1 · 문자 2. 이전에는 SMS 1 · 알림톡 2 로 뒤바뀌어 SMS 를 고르면 알림톡이 나갔다. PUSH(4) 는 청구서 발송에 쓰이지 않아(서버가 무시) deprecated.
+- 상품 `Desc`(서버가 읽는 `desc`) 필드 추가. 기존 `Description` 은 그대로 둔다.
+- 주문 취소 `RequestCancelParameter` 에 `CancelId` · `CancelPrice` · `CancelTaxFreePrice` · `CancelMessage` · `CancelRequester` 추가.
+- 상품 상태 변경 `ProductStatusParams` 에 재고 필드(`UseStock` · `Stock` · `UseStockSafe` · `StockSafe` · `UseOptionStock`) 추가.
+
 ### 2.11.0
 
 #### 엔드포인트별 `BOOTPAY-ROLE` 고정

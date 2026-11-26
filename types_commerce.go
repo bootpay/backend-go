@@ -292,6 +292,7 @@ type CommerceProduct struct {
 
 	Name           string   `json:"name,omitempty"`
 	Description    string   `json:"description,omitempty"`
+	Desc           string   `json:"desc,omitempty"` // 상품 상세 — 서버가 읽는 키
 	Images         []string `json:"images,omitempty"`
 	Type           int      `json:"type,omitempty"`
 	TaxType        int      `json:"tax_type,omitempty"`
@@ -439,7 +440,7 @@ type MallProductListParams struct {
 }
 
 // ProductStatusParams represents product status change parameters
-// ⚠️ stock is changed through Update, not here.
+// Stock fields are optional; the server also reads them here.
 type ProductStatusParams struct {
 	ProductId     string `json:"product_id"`
 	Status        int    `json:"status"`
@@ -454,6 +455,12 @@ type ProductStatusParams struct {
 	UseSalePeriod    *bool  `json:"use_sale_period,omitempty"`
 	SaleStartAt      string `json:"sale_start_at,omitempty"`
 	SaleEndAt        string `json:"sale_end_at,omitempty"`
+	// 서버가 함께 읽는 재고 값
+	UseStock       *bool `json:"use_stock,omitempty"`
+	Stock          *int  `json:"stock,omitempty"`
+	UseStockSafe   *bool `json:"use_stock_safe,omitempty"`
+	StockSafe      *int  `json:"stock_safe,omitempty"`
+	UseOptionStock *bool `json:"use_option_stock,omitempty"`
 	// IdempotencyKey is sent as the Idempotency-Key header (auto-generated when empty)
 	IdempotencyKey string `json:"-"`
 }
@@ -462,12 +469,13 @@ type ProductStatusParams struct {
 // Invoice Types
 // ============================================
 
-// Constants for invoice send type
+// Constants for invoice send type — 서버 기준 1 알림톡 · 2 문자 · 3 이메일
 const (
-	INVOICE_SEND_TYPE_SMS   = 1
-	INVOICE_SEND_TYPE_KAKAO = 2
+	INVOICE_SEND_TYPE_KAKAO = 1
+	INVOICE_SEND_TYPE_SMS   = 2
 	INVOICE_SEND_TYPE_EMAIL = 3
-	INVOICE_SEND_TYPE_PUSH  = 4
+	// Deprecated: 청구서 발송에 4 는 쓰이지 않는다(서버가 무시한다)
+	INVOICE_SEND_TYPE_PUSH = 4
 )
 
 // CommerceInvoiceItem represents an invoice item
@@ -684,6 +692,12 @@ type RequestCancelParameter struct {
 	CancelReason                 string                        `json:"cancel_reason,omitempty"`
 	CancelType                   int                           `json:"cancel_type,omitempty"`
 	RefundPrice                  int                           `json:"refund_price,omitempty"`
+	// 서버(v1/order/cancel)가 읽는 취소 값
+	CancelId           string  `json:"cancel_id,omitempty"`
+	CancelPrice        float64 `json:"cancel_price,omitempty"`
+	CancelTaxFreePrice float64 `json:"cancel_tax_free_price,omitempty"`
+	CancelMessage      string  `json:"cancel_message,omitempty"`
+	CancelRequester    string  `json:"cancel_requester,omitempty"`
 }
 
 // OrderCancelParams represents order cancel parameters
