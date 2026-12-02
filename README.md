@@ -43,6 +43,7 @@
   - [10-6. 청구서 관리](#10-6-청구서-관리)
   - [10-7. 알림톡](#10-7-알림톡)
   - [10-8. 게시판 (FAQ · 공지사항 · 문의 · 상품평)](#10-8-게시판-faq--공지사항--문의--상품평)
+- [11. 마켓플레이스(리셀러) API](#11-마켓플레이스리셀러-api)
 - [Example 프로젝트](#example-프로젝트)
 - [Documentation](#documentation)
 - [기술문의](#기술문의)
@@ -1076,6 +1077,57 @@ _ = payouts
 ---
 
 더 자세한 Commerce API 사용 예제는 [commerce_test](./commerce_test) 디렉토리를 참고해주세요.
+
+---
+
+## 11. 마켓플레이스(리셀러) API
+
+리셀러가 하위 가맹점 · 프로젝트 · 결제수단 · 키 · PG 신청서를 다루는 `/v2/reseller/*` API 입니다.
+**리셀러 본인의 client_key/secret_key** 로 만든 클라이언트(`NewAPIWithClientKey`)에서 부릅니다 — 하위 가맹점의 키로는 부르지 않습니다.
+가맹점 생성 · 프로젝트 생성은 10초 가까이 걸릴 수 있어, `CreateSeller` · `CreateSellerApp` 은 `http.Client` 의 `Timeout` 이 15초보다 짧으면(0 = 무제한은 그대로) 그 호출에만 15초를 씁니다. 클라이언트 설정 자체는 바뀌지 않습니다.
+
+| 묶음 | 메서드 |
+|---|---|
+| 가맹점 | `CreateSeller` · `ListSellers` · `LookupSeller` · `UpdateSeller` · `LookupResellerMe` · `TestDestroyProvider`(개발 환경 전용) |
+| 프로젝트 | `ListSellerApps` · `LookupSellerApp` · `CreateSellerApp` · `RetrySellerAppCommerce` · `MemberInvite` |
+| 커머스 웹훅 | `LookupCommerceWebhook` · `UpdateCommerceWebhook` |
+| 결제수단 | `ListPgs` · `ListSellerAppPaymentMethods` · `UpdateSellerPaymentResources`(PATCH) · `UpdateSellerAppPaymentLock` |
+| 키 | `ListSellerAppKeyChains` · `CreateSellerAppKeyChain` · `RevokeSellerAppKeyChain` · `ListKeyChainScopes` · `ReissueSellerAppKeys` |
+| PG 신청(온보딩) | `CreateOnboardingSession` · `ListSellerOnboardings` · `SubmitSellerOnboarding` · `UpdateSellerOnboarding` · `CreateSellerFileGrant` · `ListAgreements` · `ListOnboardingDocuments` · `DownloadOnboardingDocument` |
+| 리셀러 웹훅 · 알림톡 | `LookupResellerWebhook` · `UpdateResellerWebhook` · `LinkAlimtalkChannel` · `LookupResellerBilling` |
+
+```go
+reseller := bootpay.NewAPIWithClientKey(os.Getenv("RESELLER_CLIENT_KEY"), os.Getenv("RESELLER_SECRET_KEY"),
+    &http.Client{Timeout: 20 * time.Second}, "production")
+
+// 하위 가맹점 + 기본 프로젝트 + 첫 결제수단(테스트 모드)
+seller, err := reseller.CreateSeller(bootpay.ResellerSellerCreateParams{
+    PrimaryKey:  "my-seller-001",
+    CompanyName: "부트상점",
+    Email:       "owner@example.com",
+    Project:     &bootpay.ResellerProject{Name: "부트상점", Real: "실물"},
+    Resources:   []bootpay.ResellerResource{{Pg: "nicepay", Method: "card", Sandbox: bootpay.BoolPtr(true)}},
+})
+
+// 보낸 필드만 바뀝니다. StringPtr("") 는 그 값을 비웁니다.
+_, err = reseller.UpdateSeller("PROVIDER_ID", bootpay.ResellerSellerUpdateParams{
+    BizTel: bootpay.StringPtr("0212345678"),
+})
+
+// 서류 원문은 file.Data(바이트)로 옵니다. 실패면(2xx 라도 JSON 이면) file.Error 에 오류 응답이 담깁니다.
+// 서버가 준 파일 이름은 경로로 쓰지 말고 이름만 떼어 씁니다.
+file, err := reseller.DownloadOnboardingDocument("PROVIDER_ID", "ONBOARDING_ID", "business_license")
+if err == nil && file.Error == nil {
+    _ = os.WriteFile(filepath.Join("downloads", filepath.Base(file.Filename)), file.Data, 0600)
+}
+```
+
+- 응답은 다른 PG 메서드처럼 `APIResponse`(map + `http_status`)입니다. `ListAgreements` 처럼 최상위가 배열이면 `result["data"]` 에 담깁니다.
+- `TestDestroyProvider` 는 성공 본문이 비어 있어 `http_status` 만 담긴 맵을 돌려줍니다.
+- `SubmitSellerOnboarding` 은 `params.IdempotencyKey` 를 `Idempotency-Key` 헤더로 보냅니다. 표에 없는 신청서 칸은 `params.Extra` 에 넣습니다.
+- `UpdateResellerWebhook` 은 보낸 값으로 설정 전체를 바꿉니다. 비밀만 바꿀 때도 지금 `Url` · `Events` 를 함께 넣습니다.
+
+오프라인 계약 테스트는 [reseller_mock_test.go](./reseller_mock_test.go)를 참고하세요.
 
 ---
 
