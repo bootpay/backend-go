@@ -102,9 +102,9 @@ type ResellerSellerAppCreateParams struct {
 }
 
 // ResellerCommerceWebhookParams — PUT reseller/seller/app/commerce/:app_id/webhook
-// Url 은 빈 문자열도 그대로 보낸다(빈 값이면 웹훅을 끈다). Events 가 nil 이면 보내지 않는다(서버 기본 = 전부).
+// Url 은 필수다 — nil 이면 요청 없이 error, StringPtr("") 는 웹훅을 끈다. Events 가 nil 이면 보내지 않는다(서버 기본 = 전부).
 type ResellerCommerceWebhookParams struct {
-	Url    string   `json:"url"`
+	Url    *string  `json:"url"`
 	Events []string `json:"events,omitempty"`
 }
 
@@ -228,15 +228,15 @@ type ResellerFileGrantParams struct {
 }
 
 // ResellerWebhookParams — PUT reseller/webhook. 보낸 값으로 설정 전체를 바꾼다.
-// Url 은 빈 문자열도 보낸다(빈 값이면 끈다). 비밀만 바꿀 때도 지금 Url · Events 를 함께 넣는다.
+// Url 은 필수다 — nil 이면 요청 없이 error, StringPtr("") 는 끈다. 비밀만 바꿀 때도 지금 Url · Events 를 함께 넣는다.
 type ResellerWebhookParams struct {
-	Url          string   `json:"url"`
+	Url          *string  `json:"url"`
 	Events       []string `json:"events,omitempty"`
 	RotateSecret *bool    `json:"rotate_secret,omitempty"`
 }
 
 // ResellerDocumentFile 은 서류 원문 내려받기 결과다.
-// 성공이면 Data · ContentType · Filename 이 차고 Error 는 nil, 실패면 Error 에 오류 응답이 담긴다.
+// 성공이면 Data · ContentType · Filename 이 차고 Error 는 nil, 실패면 Error 에 오류 응답이 담긴다(error_code 가 없으면 -100).
 // 2xx 라도 Content-Type 이 JSON 이면 파일이 아니라 오류로 본다.
 type ResellerDocumentFile struct {
 	Data        []byte
@@ -448,6 +448,9 @@ func (api *Api) UpdateCommerceWebhook(appId string, params ResellerCommerceWebho
 	if err != nil {
 		return APIResponse{}, err
 	}
+	if params.Url == nil {
+		return APIResponse{}, errors.New("bootpay: url is required")
+	}
 	return api.resellerRequest(http.MethodPut, "reseller/seller/app/commerce/"+id+"/webhook", nil, params, nil)
 }
 
@@ -603,6 +606,7 @@ func (api *Api) SubmitSellerOnboarding(providerId string, params ResellerOnboard
 }
 
 // UpdateSellerOnboarding 신청서 보완 · 재제출 — 보낸 칸만 바뀐다. Agreements 는 다시 받아 보낸다.
+// params.IdempotencyKey 는 쓰지 않는다(접수에서만 헤더로 간다).
 // PUT /v2/reseller/seller/:provider_id/onboarding/:onboarding_id
 func (api *Api) UpdateSellerOnboarding(providerId string, onboardingId string, params ResellerOnboardingParams) (APIResponse, error) {
 	pid, err := resellerPathSegment("provider_id", providerId)
@@ -679,6 +683,11 @@ func (api *Api) DownloadOnboardingDocument(providerId string, onboardingId strin
 	file := ResellerDocumentFile{ContentType: contentType, HTTPStatus: res.StatusCode}
 	if res.StatusCode < 200 || res.StatusCode >= 300 || strings.Contains(strings.ToLower(contentType), "json") {
 		file.Error, err = resellerDecode(res)
+		if err == nil {
+			if _, ok := file.Error["error_code"]; !ok {
+				file.Error["error_code"] = -100
+			}
+		}
 		return file, err
 	}
 	file.Data, err = io.ReadAll(res.Body)
@@ -700,6 +709,9 @@ func (api *Api) LookupResellerWebhook() (APIResponse, error) {
 // UpdateResellerWebhook 리셀러 웹훅 설정 — 보낸 값으로 전체를 바꾼다.
 // PUT /v2/reseller/webhook
 func (api *Api) UpdateResellerWebhook(params ResellerWebhookParams) (APIResponse, error) {
+	if params.Url == nil {
+		return APIResponse{}, errors.New("bootpay: url is required")
+	}
 	return api.resellerRequest(http.MethodPut, "reseller/webhook", nil, params, nil)
 }
 

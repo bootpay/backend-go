@@ -1108,6 +1108,15 @@ seller, err := reseller.CreateSeller(bootpay.ResellerSellerCreateParams{
     Project:     &bootpay.ResellerProject{Name: "부트상점", Real: "실물"},
     Resources:   []bootpay.ResellerResource{{Pg: "nicepay", Method: "card", Sandbox: bootpay.BoolPtr(true)}},
 })
+if err == nil {
+    fmt.Println(seller["provider_id"])
+}
+
+// 웹훅 Url 은 필수입니다. nil 이면 요청 없이 error, StringPtr("") 는 웹훅을 끕니다.
+_, err = reseller.UpdateResellerWebhook(bootpay.ResellerWebhookParams{
+    Url:    bootpay.StringPtr("https://example.com/hooks/reseller"),
+    Events: []string{"seller.activated"},
+})
 
 // 보낸 필드만 바뀝니다. StringPtr("") 는 그 값을 비웁니다.
 _, err = reseller.UpdateSeller("PROVIDER_ID", bootpay.ResellerSellerUpdateParams{
@@ -1126,6 +1135,8 @@ if err == nil && file.Error == nil {
 - `TestDestroyProvider` 는 성공 본문이 비어 있어 `http_status` 만 담긴 맵을 돌려줍니다.
 - `SubmitSellerOnboarding` 은 `params.IdempotencyKey` 를 `Idempotency-Key` 헤더로 보냅니다. 표에 없는 신청서 칸은 `params.Extra` 에 넣습니다.
 - `UpdateResellerWebhook` 은 보낸 값으로 설정 전체를 바꿉니다. 비밀만 바꿀 때도 지금 `Url` · `Events` 를 함께 넣습니다.
+- `UpdateCommerceWebhook` · `UpdateResellerWebhook` 의 `Url` 은 `*string` 입니다. 빠뜨려서 웹훅이 꺼지는 일을 막으려고 nil 은 error 로 돌려주고, 끄려면 `bootpay.StringPtr("")` 를 넘깁니다.
+- `UpdateSellerOnboarding` 은 `params.IdempotencyKey` 를 보내지 않습니다(접수에서만 씁니다).
 
 오프라인 계약 테스트는 [reseller_mock_test.go](./reseller_mock_test.go)를 참고하세요.
 

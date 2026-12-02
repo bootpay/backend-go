@@ -93,10 +93,10 @@ func TestResellerRequestShapes(t *testing.T) {
 		{"LookupCommerceWebhook", func(a *Api) (APIResponse, error) { return a.LookupCommerceWebhook("a1") },
 			"GET", "/v2/reseller/seller/app/commerce/a1/webhook", url.Values{}, nil, nil},
 		{"UpdateCommerceWebhookOff", func(a *Api) (APIResponse, error) {
-			return a.UpdateCommerceWebhook("a1", ResellerCommerceWebhookParams{Url: ""})
+			return a.UpdateCommerceWebhook("a1", ResellerCommerceWebhookParams{Url: StringPtr("")})
 		}, "PUT", "/v2/reseller/seller/app/commerce/a1/webhook", url.Values{}, map[string]interface{}{"url": ""}, nil},
 		{"UpdateCommerceWebhook", func(a *Api) (APIResponse, error) {
-			return a.UpdateCommerceWebhook("a1", ResellerCommerceWebhookParams{Url: "https://x.com/h", Events: []string{"order.done"}})
+			return a.UpdateCommerceWebhook("a1", ResellerCommerceWebhookParams{Url: StringPtr("https://x.com/h"), Events: []string{"order.done"}})
 		}, "PUT", "/v2/reseller/seller/app/commerce/a1/webhook", url.Values{},
 			map[string]interface{}{"url": "https://x.com/h", "events": []interface{}{"order.done"}}, nil},
 		{"ListSellerAppPaymentMethods", func(a *Api) (APIResponse, error) { return a.ListSellerAppPaymentMethods("a1") },
@@ -170,7 +170,7 @@ func TestResellerRequestShapes(t *testing.T) {
 		{"LookupResellerWebhook", func(a *Api) (APIResponse, error) { return a.LookupResellerWebhook() },
 			"GET", "/v2/reseller/webhook", url.Values{}, nil, nil},
 		{"UpdateResellerWebhook", func(a *Api) (APIResponse, error) {
-			return a.UpdateResellerWebhook(ResellerWebhookParams{Url: "https://x.com/r", Events: []string{"seller.activated"}, RotateSecret: BoolPtr(true)})
+			return a.UpdateResellerWebhook(ResellerWebhookParams{Url: StringPtr("https://x.com/r"), Events: []string{"seller.activated"}, RotateSecret: BoolPtr(true)})
 		}, "PUT", "/v2/reseller/webhook", url.Values{}, map[string]interface{}{
 			"url": "https://x.com/r", "events": []interface{}{"seller.activated"}, "rotate_secret": true,
 		}, nil},
@@ -247,6 +247,27 @@ func TestResellerPathEscapeAndBlankId(t *testing.T) {
 	}
 	if captured.method != "" {
 		t.Fatal("blank id must not send a request")
+	}
+}
+
+// 웹훅 Url 은 nil 이면 요청 없이 막고, StringPtr("") 는 "url":"" 로 보낸다(끄기).
+func TestResellerWebhookUrlRequired(t *testing.T) {
+	captured := &resellerCaptured{}
+	api := resellerMockAPI(t, captured, nil)
+	if _, err := api.UpdateCommerceWebhook("a1", ResellerCommerceWebhookParams{Events: []string{"order.done"}}); err == nil {
+		t.Fatal("nil commerce webhook url must fail")
+	}
+	if _, err := api.UpdateResellerWebhook(ResellerWebhookParams{RotateSecret: BoolPtr(true)}); err == nil {
+		t.Fatal("nil reseller webhook url must fail")
+	}
+	if captured.method != "" {
+		t.Fatal("nil url must not send a request")
+	}
+	if _, err := api.UpdateResellerWebhook(ResellerWebhookParams{Url: StringPtr("")}); err != nil {
+		t.Fatal(err)
+	}
+	if string(captured.rawBody) != `{"url":""}` {
+		t.Fatalf("empty url must be sent: %s", captured.rawBody)
 	}
 }
 
@@ -382,6 +403,18 @@ func TestResellerDownloadJSONWith2xxIsError(t *testing.T) {
 	}
 	if file.Data != nil || file.Error == nil || file.Error["error_code"] != "X" || file.HTTPStatus != 200 {
 		t.Fatalf("2xx JSON must be an error: %+v", file)
+	}
+
+	noCode := resellerMockAPI(t, captured, func(req *http.Request) *http.Response {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"message":"준비 중","retry_after":3}`)),
+			Header: http.Header{"Content-Type": {"application/json"}}}
+	})
+	file, err = noCode.DownloadOnboardingDocument("p1", "o1", "business_license")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.Error["error_code"] != -100 || file.Error["message"] != "준비 중" || file.Error["retry_after"] != float64(3) {
+		t.Fatalf("missing error_code must become -100: %+v", file.Error)
 	}
 }
 

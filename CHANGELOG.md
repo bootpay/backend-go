@@ -5,9 +5,10 @@
   커머스 웹훅, 결제수단(`UpdateSellerPaymentResources` 는 PATCH) · 잠금, 키 발급 · 폐기 · 재발급 · 범위, PG 신청(온보딩) · 약관 · 서류, 리셀러 웹훅, 알림톡 채널 연결, 알림톡 대납 현황.
 - GET · DELETE 는 본문 없이 쿼리로 보내고, 선택 인자는 넘긴 값만 직렬화한다(부분 갱신은 pointer 필드 — `StringPtr("")` 로 비우기).
 - GET · DELETE 쿼리에서 빈 문자열 · 0 · 빈 목록은 뺀다. 필수값(경로 id, `ListSellerApps` 의 provider_id, 키 폐기 · 재발급의 app_id · target, `ListKeyChainScopes` 의 target)이 비면 요청 없이 error 를 돌려준다.
-- `DownloadOnboardingDocument` 는 `ResellerDocumentFile`(`Data` 바이트 · Content-Type · 파일 이름, 실패면 `Error`)을 돌려준다. 2xx 라도 JSON 응답이면 `Error` 로 담는다. 빈 본문 200 은 성공, 최상위 배열 응답은 `data` 에 담는다.
+- `DownloadOnboardingDocument` 는 `ResellerDocumentFile`(`Data` 바이트 · Content-Type · 파일 이름, 실패면 `Error`)을 돌려준다. 2xx 라도 JSON 응답이면 `Error` 로 담고, `error_code` 가 없으면 -100 을 채운다. 빈 본문 200 은 성공, 최상위 배열 응답은 `data` 에 담는다.
 - `CreateSeller` · `CreateSellerApp` 은 클라이언트 `Timeout` 이 15초 미만(0 제외)이면 그 호출에만 15초짜리 복사본(같은 Transport)을 쓴다. 클라이언트 설정은 바뀌지 않는다.
 - `IntPtr` 헬퍼 추가(0 을 보내야 하는 숫자 칸용).
+- `UpdateCommerceWebhook` · `UpdateResellerWebhook` 의 `Url` 은 `*string` — nil 이면 요청 없이 error(빠뜨려 `"url":""` 로 웹훅이 꺼지는 일 방지), `StringPtr("")` 는 끄기.
 
 ### 2.12.0
 
