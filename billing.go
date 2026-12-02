@@ -40,8 +40,12 @@ type BillingKeyPayload struct {
 	CardExpireMonth string         			 `json:"card_expire_month"`
 	Price    		float64 	   			 `json:"price"`
 
-	Username                string           `json:"username"`
-	AuthType                string           `json:"auth_type"`
+	Username                string           `json:"username,omitempty"` // 예전 이름. IdentityName 이 비면 IdentityName 으로 보낸다
+	IdentityName            string           `json:"identity_name,omitempty"` // 예금주 실명 (개인명 또는 회사명)
+	IdentityType            string           `json:"identity_type,omitempty"` // personal(개인) | corporate(법인), 비우면 실명번호 자릿수로 정한다
+	TransferType            string           `json:"transfer_type,omitempty"` // realtime(실시간이체) | batch(배치), 효성만 사용 (비우면 실시간)
+	AutomaticTransferUserId string           `json:"automatic_transfer_user_id,omitempty"` // PG 회원 ID
+	AuthType                string           `json:"auth_type,omitempty"`
 	BankName                string           `json:"bank_name"`
 	BankAccount             string           `json:"bank_account"`
 	IdentityNo              string           `json:"identity_no"`
@@ -96,6 +100,8 @@ type SubscribePayload struct {
 	ContentType      string                 `json:"content_type,omitempty"`  // webhook 통지시 받으실 데이터 타입 (application/json 또는 application/x-www-form-urlencoded 선택)
 	Extra            SubscribeExtra         `json:"extra,omitempty"`
 	ReserveExecuteAt string                 `json:"reserve_execute_at,omitempty"` //ex. "2022-04-21T17:05:36+09:00"
+	TransferDate     string                 `json:"transfer_date,omitempty"` // 계좌자동이체 배치 빌링키 출금일 YYYY-MM-DD (실시간 빌링키에는 보내지 않는다)
+	TransferType     string                 `json:"transfer_type,omitempty"` // 계좌자동이체 빌링키의 출금 방식과 같아야 한다
 	Metadata         map[string]interface{} `json:"metadata,omitempty"`
 }
 
@@ -334,6 +340,10 @@ func (api *Api) ReserveCancelSubscribe(reserveId string) (APIResponse, error) {
 }
 
 func (api *Api) RequestSubscribeAutomaticTransferBillingKey(payload BillingKeyPayload) (APIResponse, error) {
+	if payload.IdentityName == "" {
+		payload.IdentityName = payload.Username
+	}
+	payload.Username = ""
     postBody, _ := json.Marshal(payload)
 	body := bytes.NewBuffer(postBody)
 
@@ -364,6 +374,26 @@ func (api *Api) PublishAutomaticTransferBillingKey(receiptId string) (APIRespons
 	body := bytes.NewBuffer(postBody)
 
     req, err := api.NewRequest(http.MethodPost, "/request/subscribe/automatic-transfer/publish", body)
+	if err != nil {
+		return APIResponse{}, err
+	}
+	res, err := api.client.Do(req)
+	if err != nil {
+		return APIResponse{}, err
+	}
+	defer res.Body.Close()
+
+	result := APIResponse{}
+	json.NewDecoder(res.Body).Decode(&result)
+	if result == nil { result =  map[string]interface{}{} }
+	result["http_status"] = res.StatusCode
+
+	return result, nil
+}
+
+// 계좌자동이체 요청건 조회 (PG 상태 동기화)
+func (api *Api) LookupAutomaticTransferBillingKey(receiptId string) (APIResponse, error) {
+	req, err := api.NewRequest(http.MethodGet, "/request/subscribe/automatic-transfer/"+receiptId, nil)
 	if err != nil {
 		return APIResponse{}, err
 	}

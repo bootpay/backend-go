@@ -41,3 +41,46 @@ func TestLookupSequentialBillingKeyRequestFormat(t *testing.T) {
 		t.Fatalf("response decode mismatch: %+v", result)
 	}
 }
+
+// TestLookupAutomaticTransferBillingKeyRequestFormat — GET request/subscribe/automatic-transfer/{receipt_id}
+func TestLookupAutomaticTransferBillingKeyRequestFormat(t *testing.T) {
+	var capturedURL, capturedMethod string
+	client := &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			capturedURL = req.URL.String()
+			capturedMethod = req.Method
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"receipt_id":"r1"}`)), Header: make(http.Header)}, nil
+		}),
+	}
+	api := NewAPIWithClientKey("ck", "sk", client, "development")
+	result, err := api.LookupAutomaticTransferBillingKey("r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if capturedMethod != http.MethodGet || capturedURL != DEVELOPMENT+"/request/subscribe/automatic-transfer/r1" {
+		t.Fatalf("mismatch: %s %s", capturedMethod, capturedURL)
+	}
+	if result["receipt_id"] != "r1" {
+		t.Fatalf("decode mismatch: %+v", result)
+	}
+}
+
+// TestRequestAutomaticTransferIdentityNameFallback — username 은 identity_name 으로 보낸다
+func TestRequestAutomaticTransferIdentityNameFallback(t *testing.T) {
+	var body string
+	client := &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			b, _ := io.ReadAll(req.Body)
+			body = string(b)
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`)), Header: make(http.Header)}, nil
+		}),
+	}
+	api := NewAPIWithClientKey("ck", "sk", client, "development")
+	_, err := api.RequestSubscribeAutomaticTransferBillingKey(BillingKeyPayload{Username: "홍길동", TransferType: "batch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, `"identity_name":"홍길동"`) || strings.Contains(body, `"username":"홍길동"`) || !strings.Contains(body, `"transfer_type":"batch"`) {
+		t.Fatalf("body mismatch: %s", body)
+	}
+}
